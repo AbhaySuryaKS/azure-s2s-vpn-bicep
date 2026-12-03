@@ -1,0 +1,102 @@
+name: Azure S2S VPN Bicep CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Choose lifecycle operation (always run teardown same day!)'
+        required: true
+        default: 'whatIf'
+        type: choice
+        options:
+          - whatIf
+          - create
+          - teardown
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  RESOURCE_GROUP: rg-s2s-vpn-aat
+  LOCATION: centralindia
+
+jobs:
+  bicep-validate-and-whatif:
+    name: Lint, Validate & What-If Preview
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Ensure Resource Group Exists
+        run: |
+          az group create --name ${{ env.RESOURCE_GROUP }} --location ${{ env.LOCATION }}
+
+      - name: Run Bicep What-If Preview
+        uses: azure/bicep-deploy@v2
+        with:
+          type: deployment
+          operation: whatIf
+          scope: resourceGroup
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          resource-group-name: ${{ env.RESOURCE_GROUP }}
+          template-file: ./main.bicep
+          parameters-file: ./main.bicepparam
+          parameters: sharedKey=${{ secrets.VPN_SHARED_KEY }}
+
+  deploy-vpn-gateway:
+    name: Deploy S2S VPN Gateway (Manual Gate)
+    needs: bicep-validate-and-whatif
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'create'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy S2S VPN Infrastructure
+        uses: azure/bicep-deploy@v2
+        with:
+          type: deployment
+          operation: create
+          scope: resourceGroup
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          resource-group-name: ${{ env.RESOURCE_GROUP }}
+          template-file: ./main.bicep
+          parameters-file: ./main.bicepparam
+          parameters: sharedKey=${{ secrets.VPN_SHARED_KEY }}
+
+  same-day-teardown:
+    name: Same-Day Cost-Control Cleanup
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'teardown'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Delete Ephemeral Resource Group
+        run: |
+          az group delete --name ${{ env.RESOURCE_GROUP }} --yes --no-wait
+          echo "Teardown initiated for ${{ env.RESOURCE_GROUP }} to stop hourly VPN Gateway charges."
