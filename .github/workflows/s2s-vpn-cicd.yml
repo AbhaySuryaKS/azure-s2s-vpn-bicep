@@ -54,7 +54,8 @@ jobs:
           resource-group-name: ${{ env.RESOURCE_GROUP }}
           template-file: ./main.bicep
           parameters-file: ./main.bicepparam
-          parameters: sharedKey=${{ secrets.VPN_SHARED_KEY }}
+          parameters: |
+            sharedKey: ${{ secrets.VPN_SHARED_KEY }}
 
   deploy-vpn-gateway:
     name: Deploy S2S VPN Gateway (Manual Gate)
@@ -82,7 +83,8 @@ jobs:
           resource-group-name: ${{ env.RESOURCE_GROUP }}
           template-file: ./main.bicep
           parameters-file: ./main.bicepparam
-          parameters: sharedKey=${{ secrets.VPN_SHARED_KEY }}
+          parameters: |
+            sharedKey: ${{ secrets.VPN_SHARED_KEY }}
 
   same-day-teardown:
     name: Same-Day Cost-Control Cleanup
