@@ -1,5 +1,8 @@
 # Site-to-Site VPN Design (Azure Bicep + GitHub Actions CI/CD)
 
+**Student:** Abhay Surya K S (`1NH24CS004`)  
+**Course:** Cloud Native App Development (AAT)
+
 ## Architecture
 - **Azure VNet:** `10.20.0.0/16` (`GatewaySubnet`: `10.20.255.0/27`, `workload-subnet`: `10.20.1.0/24`)
 - **Virtual Network Gateway:** Route-Based (`VpnGw1AZ`) with Standard Static Public IP
